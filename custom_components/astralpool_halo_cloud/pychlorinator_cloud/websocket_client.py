@@ -89,7 +89,11 @@ class ChlorinatorLiveData:
     wifi_rssi_dbm: Optional[int] = None
 
     # State (cmd 0x0068) — mapped from BLE StateCharacteristic3
-    mode: Optional[str] = None  # Off, ManualOn, Auto
+    mode: Optional[str] = None  # Off, Auto, On
+    # Authoritative filter pump mode (Off/Auto/On) from 0x00C9 byte 1. When
+    # known it drives `mode`; the 0x0068 info-message inference is only a
+    # fallback (it cannot tell an Auto timer run from manual On).
+    filter_pump_mode: Optional[str] = None
     pump_speed: Optional[str] = (
         None  # Manual speed setting: Low, Medium, High (from 0x0324 sub 0x03)
     )
@@ -1871,33 +1875,45 @@ class HaloWebSocketClient:
         self.data.timer_season = season
         self.data.timer_season_source = "write"
 
+    async def _send_mode_action(
+        self, action: int, mode: str, *, pump_speed: Optional[str] = None
+    ) -> None:
+        """Send a mode/pump-speed action, apply it optimistically, then re-read.
+
+        The optimistic values are applied before the re-read so the 0x00C9
+        (filter pump mode) and 0x0068 readbacks have the final say.
+        """
+        await self.send_action(action, b"")
+        self.data.mode = mode
+        self.data.filter_pump_mode = mode
+        if mode == "Off":
+            self.data.info_message = "Off"
+        if pump_speed is not None:
+            self.data.pump_speed = pump_speed
+            # 0x00CA byte 0 is the live filter pump speed; set it to the
+            # requested speed until the re-read below confirms it.
+            self.data.timer_pump_speed = pump_speed
+        await self._refresh_after_action(
+            EQUIPMENT_MODE_CMD_ID, EQUIPMENT_PARAMETER_CMD_ID, STATE_CMD_ID
+        )
+
     async def set_mode_off(self) -> None:
-        await self.send_action(1, b"")
-        self.data.mode = "Off"
-        self.data.info_message = "Off"
+        await self._send_mode_action(1, "Off")
 
     async def set_mode_auto(self) -> None:
-        await self.send_action(2, b"")
-        self.data.mode = "Auto"
+        await self._send_mode_action(2, "Auto")
 
     async def set_mode_manual(self) -> None:
-        await self.send_action(3, b"")
-        self.data.mode = "On"
+        await self._send_mode_action(3, "On")
 
     async def set_pump_speed_low(self) -> None:
-        await self.send_action(4, b"")
-        self.data.mode = "On"
-        self.data.pump_speed = "Low"
+        await self._send_mode_action(4, "On", pump_speed="Low")
 
     async def set_pump_speed_medium(self) -> None:
-        await self.send_action(5, b"")
-        self.data.mode = "On"
-        self.data.pump_speed = "Medium"
+        await self._send_mode_action(5, "On", pump_speed="Medium")
 
     async def set_pump_speed_high(self) -> None:
-        await self.send_action(6, b"")
-        self.data.mode = "On"
-        self.data.pump_speed = "High"
+        await self._send_mode_action(6, "On", pump_speed="High")
 
     async def select_pool(self) -> None:
         """Switch the controller to Pool (app action 7)."""
@@ -2617,7 +2633,12 @@ class HaloWebSocketClient:
                     self.data.error_reason = info.reason
                     self.data.error_action = info.action
             info_code = parsed.get("info_message_code", -1)
-            if info_code == 0:
+            # Fallback only: until 0x00C9 reports the filter pump mode, infer
+            # it from the info message. This is ambiguous (an Auto timer run
+            # also reports plain Sanitising), so 0x00C9 wins once seen.
+            if self.data.filter_pump_mode is not None:
+                pass
+            elif info_code == 0:
                 self.data.mode = "Off"
             elif info_code == 5:
                 # Standby — system is in Auto but idle between timer runs
@@ -2847,6 +2868,11 @@ class HaloWebSocketClient:
             # optimistic). None = NotEnabled -> entity unavailable.
             self.data.blade_mode = parsed.get("blade_mode")
             self.data.jets_mode = parsed.get("jets_mode")
+            filter_pump_mode = parsed.get("filter_pump_mode")
+            if filter_pump_mode in {"Off", "Auto", "On"}:
+                self.data.filter_pump_mode = filter_pump_mode
+                self.data.mode = filter_pump_mode
+                self._recompute_current_operating_speed()
         elif parsed.get("type") == "solar_state":
             self.data.solar_roof_temp_c = parsed.get("solar_roof_temp_c")
             self.data.solar_water_temp_c = parsed.get("solar_water_temp_c")

@@ -252,19 +252,24 @@ class HaloModeSelect(HaloCloudEntity, SelectEntity):
 
 
 class HaloPumpSpeedSelect(HaloCloudEntity, SelectEntity):
-    """Representation of the Halo manual pump speed selector."""
+    """Representation of the Halo manual pump speed selector.
+
+    Manual speed only applies while the system mode is On (Pool or Spa), so
+    the control is available exactly then. In Auto the timers own the speed
+    and in Off the pump is stopped.
+    """
 
     _attr_options = ["Low", "Medium", "High"]
 
     @property
     def available(self) -> bool:
-        """Only allow control while the cloud session is actively connected."""
+        """Available while connected and the system mode is On."""
         data = self.coordinator.data
         return (
             super().available
             and self.coordinator.client.data.connected
             and data is not None
-            and data.pump_speed in self._attr_options
+            and data.mode == "On"
         )
 
     def __init__(self, coordinator: HaloCloudCoordinator) -> None:
@@ -273,12 +278,18 @@ class HaloPumpSpeedSelect(HaloCloudEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        """Return the current manual pump-speed selection when known."""
+        """Return the pump's current speed.
+
+        Prefers the live filter pump speed from 0x00CA (EquipmentParameter
+        byte 0, stored as ``timer_pump_speed``), then the last known manual
+        speed setting.
+        """
         data = self.coordinator.data
         if data is None:
             return None
-        if data.pump_speed in self._attr_options:
-            return data.pump_speed
+        for speed in (data.timer_pump_speed, data.pump_speed):
+            if speed in self._attr_options:
+                return speed
         return None
 
     async def async_select_option(self, option: str) -> None:

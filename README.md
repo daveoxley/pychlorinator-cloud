@@ -80,7 +80,7 @@ These are the entities users actively interact with. All cloud-backed writes req
 | Entity keys | Type | Stability |
 | --- | --- | --- |
 | `mode_select` | select | Experimental. `Auto -> On -> Auto` has been tested on one controller. Pump/system mode revert behavior is still under investigation. |
-| `pump_speed_select` | select | Experimental. Manual `Low`, `Medium`, and `High` writes exist, but reliability is still under investigation. |
+| `pump_speed_select` | select | Experimental. Manual `Low`, `Medium`, and `High`. Available only while System Mode is On (Pool or Spa); shows the live filter pump speed. |
 | `pool_spa_select` | select | Experimental. Switches between Pool and Spa; current option reflects the controller's spa flag. Hidden only if the controller reports it has no spa. |
 | `heater_mode_select`, `heater_setpoint_control` | select, number | Experimental. Requires heater data from the controller. |
 | `ph_setpoint_control`, `orp_setpoint_control` | number | Experimental. Uses guarded setpoint writes and controller-reported bounds when available. |
