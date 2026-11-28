@@ -110,9 +110,9 @@ class ChlorinatorLiveData:
     cell_is_operating: bool = False
     cell_is_reversed: bool = False
     cell_is_reversing: bool = False
-    chemistry_values_current: bool = False
-    chemistry_values_valid: bool = False
-    sanitising_until_next_timer_tomorrow: bool = False
+    chemistry_values_current: Optional[bool] = None
+    chemistry_values_valid: Optional[bool] = None
+    sanitising_until_next_timer_tomorrow: Optional[bool] = None
     cooling_fan_on: bool = False
     dosing_pump_on: bool = False
     ai_mode_active: bool = False
@@ -2561,18 +2561,13 @@ class HaloWebSocketClient:
                     parsed.get("error_info"),
                 )
             self.data.info_message = parsed.get("info_message")
-            self.data.chemistry_values_current = parsed.get(
-                "chemistry_values_current",
-                False,
-            )
-            self.data.chemistry_values_valid = parsed.get(
-                "chemistry_values_valid",
-                False,
-            )
-            self.data.sanitising_until_next_timer_tomorrow = parsed.get(
-                "sanitising_until_next_timer_tomorrow",
-                False,
-            )
+            # chemistry_values_current / chemistry_values_valid /
+            # sanitising_until_next_timer_tomorrow were StateCharacteristic2
+            # flags; the v3 0x0068 frame has no bits for them, so they stay
+            # unknown rather than echoing unrelated v3 bits.
+            self.data.chemistry_values_current = None
+            self.data.chemistry_values_valid = None
+            self.data.sanitising_until_next_timer_tomorrow = None
             self.data.cell_is_operating = parsed.get("cell_is_operating", False)
             self.data.cell_is_reversed = parsed.get("cell_is_reversed", False)
             self.data.cell_is_reversing = parsed.get("cell_is_reversing", False)

@@ -49,19 +49,23 @@ SUBTEXT3_TIMER = {
     6: "SanitisingUntil", 7: "PrimingFor", 8: "HeaterCooldownTimeRemaining",
 }
 
-# StateCharacteristic2.FlagsValues from the vendor app decompile.
-FLAG_PH_MEASUREMENT_VALID = 0x0001
-FLAG_FIRST_PH_RESULT_RECEIVED = 0x0002
-FLAG_SPA_MODE = 0x0004
-FLAG_PUMP_IS_PRIMING = 0x0008
-FLAG_PUMP_ON = 0x0010
-FLAG_CELL_ON = 0x0020
-FLAG_CELL_REVERSED = 0x0040
-FLAG_SANITISING_UNTIL_FIRST_TIMER_TOMORROW = 0x0080
-FLAG_COOLING_FAN_ON = 0x0100
-FLAG_LIGHT_OUTPUT_ON = 0x0200
-FLAG_DOSING_PUMP_ON = 0x0400
-FLAG_AI_MODE_ACTIVE = 0x0800
+# StateCharacteristic3.FlagsValues (one byte, data[0]). The 0x0068 frame uses
+# the v3 layout (flags B, cell level B, cell current H, ...), so the flag bits
+# must come from v3 too. The older StateCharacteristic2 table (16-bit flags,
+# SpaMode=0x04, PumpOn=0x10, ...) was previously applied here by mistake, which
+# e.g. reported "Spa" whenever the cell was in reverse polarity. Matches
+# pychlorinator's halo_parsers.StateCharacteristic3.FlagsValues.
+FLAG_SPA_MODE = 0x01
+FLAG_CELL_ON = 0x02
+FLAG_CELL_REVERSED = 0x04
+FLAG_COOLING_FAN_ON = 0x08
+FLAG_LIGHT_OUTPUT_ON = 0x10
+FLAG_DOSING_PUMP_ON = 0x20
+FLAG_CELL_IS_REVERSING = 0x40
+FLAG_AI_MODE_ACTIVE = 0x80
+
+# StateCharacteristic2-only flags. v3 has no bit for these, so they are not
+# derivable from 0x0068 and the parser no longer reports them from flags.
 
 CONTROL_TYPES = {
     0: "None",
@@ -144,7 +148,7 @@ def _parse_state(data: bytes) -> dict[str, Any]:
     if len(data) < 10:
         return {"type": "state", "raw": data.hex(), "error": "too short for state"}
 
-    flags = struct.unpack_from("<H", data, 0)[0]
+    flags = data[0]
     cell_level = data[1]
     cell_current_ma = struct.unpack_from("<H", data, 2)[0]
     main_text = data[4]
@@ -165,19 +169,13 @@ def _parse_state(data: bytes) -> dict[str, Any]:
     return {
         "type": "state",
         "flags_raw": flags,
-        "chemistry_values_current": bool(flags & FLAG_PH_MEASUREMENT_VALID),
-        "chemistry_values_valid": bool(flags & FLAG_FIRST_PH_RESULT_RECEIVED),
         "spa_mode": bool(flags & FLAG_SPA_MODE),
-        "pump_is_operating": bool(flags & FLAG_PUMP_ON),
         "cell_is_operating": bool(flags & FLAG_CELL_ON),
         "cell_is_reversed": bool(flags & FLAG_CELL_REVERSED),
-        "sanitising_until_next_timer_tomorrow": bool(
-            flags & FLAG_SANITISING_UNTIL_FIRST_TIMER_TOMORROW
-        ),
         "cooling_fan_on": bool(flags & FLAG_COOLING_FAN_ON),
         "light_output_on": bool(flags & FLAG_LIGHT_OUTPUT_ON),
         "dosing_pump_on": bool(flags & FLAG_DOSING_PUMP_ON),
-        "cell_is_reversing": False,
+        "cell_is_reversing": bool(flags & FLAG_CELL_IS_REVERSING),
         "ai_mode_active": bool(flags & FLAG_AI_MODE_ACTIVE),
         "cell_level": cell_level,
         "cell_current_ma": cell_current_ma,
