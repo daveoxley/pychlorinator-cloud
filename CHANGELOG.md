@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `select.*_pool_spa_select` (**Pool/Spa**) switches the controller between Pool and Spa using the vendor app actions (7 = Pool, 8 = Spa). The current option is read from the live state spa flag, and the state is re-read after each write. Experimental: this control was withdrawn in 0.2.3 before it had been validated on hardware.
+- **Outlet, valve and relay selects** matching the vendor app's Other page: `select.*_gpo1_mode_select`..`gpo4`, `valve1`..`valve4`, `relay1`, `relay2`. One is created for each slot the equipment-mode frame (`0x00C9`) reports as connected, named from the controller (custom names such as "Sunpod" included). Options are Off/On, plus Auto when the controller allows Auto for that slot (`0x00C9` auto-enabled bitfield). Writes use the app's action path: action 1/2/3 (Off/Auto/On) with a target byte (GPO1-4 = 2-5, Valve1-4 = 6-9, Relay1-2 = 10-11, decompiled from the app's Other page), then re-read `0x00C9`. Attributes expose `running` (state bitfield) and `auto_allowed`.
+
+### Removed
+
+- **Blade Mode and Jets Mode selects** (`blade_mode_select`, `jets_mode_select`) are replaced by the per-slot selects above, and their registry entries are removed on setup. They wrote to Valve1/Valve2 (targets 6/7) but read their state from GPO3/GPO4, so on most controllers they showed one device's state while controlling another. `set_blade_mode` / `set_jets_mode` are replaced by `set_equipment_mode(slot_key, mode)`.
 
 ### Fixed
 

@@ -358,6 +358,8 @@ OBSOLETE_ENTITY_KEY_SUFFIXES: tuple[str, ...] = (
     "_operating_days",  # 0x0259 correction -> cell_running_hours
     "_today_cell_runtime_minutes",  # 0x0259 correction -> filter_pump_minutes_today
     "_unknown_counter_a",  # 0x0259 correction (removed)
+    "_blade_mode_select",  # replaced by per-slot equipment selects (wrong readback)
+    "_jets_mode_select",  # replaced by per-slot equipment selects (wrong readback)
 )
 
 

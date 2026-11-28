@@ -253,8 +253,12 @@ class ChlorinatorLiveData:
     zone2_is_multicolour: Optional[bool] = None
     zone3_is_multicolour: Optional[bool] = None
     zone4_is_multicolour: Optional[bool] = None
-    blade_mode: Optional[str] = None  # Off, Auto, On
-    jets_mode: Optional[str] = None  # Off, Auto, On
+    # "Other" equipment (GPO outlets, valves, relays) from 0x00C9, keyed by
+    # EQUIPMENT_SLOTS key ("gpo1".."gpo4", "valve1".."valve4", "relay1",
+    # "relay2"). Mode is Off/Auto/On, or None when the slot is not connected.
+    equipment_modes: dict[str, Optional[str]] = field(default_factory=dict)
+    equipment_running: dict[str, bool] = field(default_factory=dict)
+    equipment_auto_enabled: dict[str, bool] = field(default_factory=dict)
     # Solar (cmd 0x04B2 SolarStateCharacteristic; accessory-dependent)
     solar_roof_temp_c: Optional[float] = None
     solar_water_temp_c: Optional[float] = None
@@ -352,7 +356,7 @@ HEAT_DEMAND_CMD_ID = 0x0451
 HEAT_DEMAND_SETTLE_DELAY_SECONDS = 1.5
 HEAT_DEMAND_READBACK_PROCESS_SECONDS = 0.5
 HEAT_DEMAND_RECONFIRM_DELAY_SECONDS = 2.0
-EQUIPMENT_MODE_CMD_ID = 0x00C9  # live GPO/Blade/Jets/valve/relay Off/Auto/On
+EQUIPMENT_MODE_CMD_ID = 0x00C9  # live filter pump/GPO/valve/relay Off/Auto/On
 SOLAR_STATE_CMD_ID = 0x04B2  # live solar roof/water/solar temps, pump, mode
 EQUIPMENT_PARAMETER_CMD_ID = 0x00CA
 TIMER_CAPABILITIES_CMD_ID = 0x0190
@@ -383,7 +387,7 @@ MANDATORY_REFRESH_CMD_IDS = (
     SETTINGS_CMD_ID,  # 0x0064 — cell model, pump config, dosing capable
     CAPABILITIES_CMD_ID,  # 0x0069 — control types, bounds, capabilities
     MAINTENANCE_STATE_CMD_ID,  # 0x006A — acid dosing hold state
-    EQUIPMENT_MODE_CMD_ID,  # 0x00C9 — live GPO/Blade/Jets/valve/relay modes
+    EQUIPMENT_MODE_CMD_ID,  # 0x00C9 — live filter pump/GPO/valve/relay modes
     EQUIPMENT_PARAMETER_CMD_ID,  # 0x00CA — live timer pump speed
     TIMER_STATE_CMD_ID,  # 0x0192 — timer profile index
     HEATER_STATE_CMD_ID,  # 0x044E — heater temperature, mode, error
@@ -426,8 +430,27 @@ VENDOR_LIGHT_ACTIONS = {
 }
 ACTION_MODES = {1: "Off", 2: "Auto", 3: "On"}
 
-BLADE_TARGET_ID = 6
-JETS_TARGET_ID = 7
+
+
+@dataclass(frozen=True)
+class EquipmentSlot:
+    """One switchable output on the vendor app's "Other" page."""
+
+    key: str  # stable identifier, e.g. "valve1"
+    target_id: int  # action data byte (app CommandParameter + 1)
+    name_index: int  # slot index for get_equipment_name()
+    bit: int  # bit in the 0x00C9 state / auto-enabled bitfields
+
+
+# Decompiled from the app's OtherPage: Off/Auto/On send action 1/2/3 with
+# one data byte, which is the row's CommandParameter (GPO1=1 .. Relay2=10)
+# plus 1. Bit 0 of the bitfields is the filter pump.
+EQUIPMENT_SLOTS: tuple[EquipmentSlot, ...] = (
+    *(EquipmentSlot(f"gpo{i}", 1 + i, 2 + i, 1 << i) for i in range(1, 5)),
+    *(EquipmentSlot(f"valve{i}", 5 + i, 6 + i, 1 << (4 + i)) for i in range(1, 5)),
+    *(EquipmentSlot(f"relay{i}", 9 + i, 10 + i, 1 << (8 + i)) for i in range(1, 3)),
+)
+EQUIPMENT_SLOTS_BY_KEY = {slot.key: slot for slot in EQUIPMENT_SLOTS}
 EQUIPMENT_SETUP_CMD_IDS = {GPO_SETUP_CMD_ID, VALVE_SETUP_CMD_ID}
 RECEIVE_WATCHDOG_INTERVAL_SECONDS = 2.0
 # The relay can legitimately pause inbound frames for 10-15s during noisy Wi-Fi
@@ -1527,22 +1550,25 @@ class HaloWebSocketClient:
             raise ValueError(f"Invalid light zone: {zone}")
         await self._send_padded_write(LIGHT_CMD_ID, bytes([6, zone]))
 
-    async def set_equipment_mode(self, target_id: int, mode: str) -> None:
-        """Set a generic equipment target using the 0x01F4 action path."""
+    async def set_equipment_mode(self, slot_key: str, mode: str) -> None:
+        """Set a GPO outlet, valve or relay to Off/Auto/On (0x01F4 action).
+
+        ``slot_key`` is an EQUIPMENT_SLOTS key such as ``"gpo1"`` or
+        ``"valve2"``. Re-reads 0x00C9 afterwards to confirm the new mode.
+        """
+        slot = EQUIPMENT_SLOTS_BY_KEY.get(slot_key)
+        if slot is None:
+            raise ValueError(f"Invalid equipment slot: {slot_key}")
         action = {value: key for key, value in ACTION_MODES.items()}.get(mode)
         if action is None:
             raise ValueError(f"Invalid equipment mode: {mode}")
-        await self.send_action(action, bytes([target_id]))
-        if target_id == BLADE_TARGET_ID:
-            self.data.blade_mode = mode
-        elif target_id == JETS_TARGET_ID:
-            self.data.jets_mode = mode
+        await self.send_action(action, bytes([slot.target_id]))
+        self.data.equipment_modes[slot.key] = mode
+        await self._refresh_after_action(EQUIPMENT_MODE_CMD_ID)
 
-    async def set_blade_mode(self, mode: str) -> None:
-        await self.set_equipment_mode(BLADE_TARGET_ID, mode)
-
-    async def set_jets_mode(self, mode: str) -> None:
-        await self.set_equipment_mode(JETS_TARGET_ID, mode)
+    def get_equipment_slot_name(self, slot_key: str) -> str:
+        """Display name for an EQUIPMENT_SLOTS key (custom name when set)."""
+        return self.get_equipment_name(EQUIPMENT_SLOTS_BY_KEY[slot_key].name_index)
 
     async def set_heater_off(self) -> None:
         await self._send_padded_write(
@@ -2863,11 +2889,19 @@ class HaloWebSocketClient:
             self.data.pool_left_filter_l = parsed.get("pool_left_filter")
             self.data.spa_enabled = parsed.get("spa_enabled")
         elif parsed.get("type") == "equipment_mode":
-            # Live GPO Off/Auto/On readback — populates Blade (GPO3) / Jets
-            # (GPO4) modes from the controller (was previously write-only
-            # optimistic). None = NotEnabled -> entity unavailable.
-            self.data.blade_mode = parsed.get("blade_mode")
-            self.data.jets_mode = parsed.get("jets_mode")
+            # Live Off/Auto/On for the "Other" equipment. None = slot not
+            # connected (NotEnabled).
+            modes = [
+                *parsed.get("gpo_modes", []),
+                *parsed.get("valve_modes", []),
+                *parsed.get("relay_modes", []),
+            ]
+            state_bits = parsed.get("state_bitfield", 0)
+            auto_bits = parsed.get("auto_bitfield", 0)
+            for slot, slot_mode in zip(EQUIPMENT_SLOTS, modes):
+                self.data.equipment_modes[slot.key] = slot_mode
+                self.data.equipment_running[slot.key] = bool(state_bits & slot.bit)
+                self.data.equipment_auto_enabled[slot.key] = bool(auto_bits & slot.bit)
             filter_pump_mode = parsed.get("filter_pump_mode")
             if filter_pump_mode in {"Off", "Auto", "On"}:
                 self.data.filter_pump_mode = filter_pump_mode

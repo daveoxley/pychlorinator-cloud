@@ -786,15 +786,16 @@ def _parse_solar_state(data: bytes) -> dict[str, Any]:
 def _parse_equipment_mode(data: bytes) -> dict[str, Any]:
     """Parse EquipmentModeCharacteristic (cmd 0x00C9 / BLE 201).
 
-    Live Off/Auto/On mode for each GPO outlet (incl. Pool Blade = GPO3 and
-    Water Jets = GPO4), valves and relays, plus the physical relay-on and
-    auto-asserting bitfields. Decompiled from BusinessObjects
+    Live Off/Auto/On mode for the filter pump and each GPO outlet, valve and
+    relay (the vendor app's "Other" page), plus the running-state and
+    Auto-allowed bitfields. Decompiled from BusinessObjects
     `ExtractEquipmentConfig` (16-byte Pack=1 struct):
       [0] EquipmentEnabled  [1] FilterPumpMode
-      [2] GPO1 [3] GPO2 [4] GPO3(Blade) [5] GPO4(Jets)
-      [6..9] Valve1..4  [10..11] Relay1..2
+      [2..5] GPO1..4  [6..9] Valve1..4  [10..11] Relay1..2
       [12..13] StateBitfield (u16)  [14..15] AutoEnabledBitfield (u16)
-    Mode byte: 0=Off, 1=Auto, 2=On, 255=NotEnabled.
+    Mode byte: 0=Off, 1=Auto, 2=On, 255=NotEnabled (slot not connected).
+    Bitfield bits: FilterPump=0x001, GPO1..4=0x002..0x010,
+    Valve1..4=0x020..0x100, Relay1..2=0x200..0x400.
     """
     if len(data) < 16:
         return {"type": "equipment_mode", "raw": data.hex(), "error": "too short"}
@@ -806,10 +807,7 @@ def _parse_equipment_mode(data: bytes) -> dict[str, Any]:
         "type": "equipment_mode",
         "equipment_enabled": bool(data[0]),
         "filter_pump_mode": mode(data[1]),
-        "gpo1_mode": mode(data[2]),
-        "gpo2_mode": mode(data[3]),
-        "blade_mode": mode(data[4]),  # GPO3 / Outlet3
-        "jets_mode": mode(data[5]),  # GPO4 / Outlet4
+        "gpo_modes": [mode(data[2 + i]) for i in range(4)],
         "valve_modes": [mode(data[6 + i]) for i in range(4)],
         "relay_modes": [mode(data[10]), mode(data[11])],
         "state_bitfield": data[12] | (data[13] << 8),

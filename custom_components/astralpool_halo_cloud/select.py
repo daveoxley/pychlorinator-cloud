@@ -9,13 +9,14 @@ from typing import Any
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import HaloCloudCoordinator
 from .entity import HaloCloudEntity
+from .pychlorinator_cloud.websocket_client import EQUIPMENT_SLOTS
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -44,22 +45,6 @@ LIGHT_SELECT_DESCRIPTION = HaloSelectEntityDescription(
     options=["Off", "On", "Auto"],
     value_fn=lambda data: data.light_mode,
     command_fn=lambda client, option: client.set_light_mode(option),
-)
-
-BLADE_SELECT_DESCRIPTION = HaloSelectEntityDescription(
-    key="blade_mode_select",
-    name="Blade Mode",
-    options=["Off", "Auto", "On"],
-    value_fn=lambda data: data.blade_mode,
-    command_fn=lambda client, option: client.set_blade_mode(option),
-)
-
-JETS_SELECT_DESCRIPTION = HaloSelectEntityDescription(
-    key="jets_mode_select",
-    name="Jets Mode",
-    options=["Off", "Auto", "On"],
-    value_fn=lambda data: data.jets_mode,
-    command_fn=lambda client, option: client.set_jets_mode(option),
 )
 
 HEATER_SELECT_DESCRIPTION = HaloSelectEntityDescription(
@@ -180,8 +165,6 @@ async def async_setup_entry(
             HaloModeSelect(coordinator),
             HaloPumpSpeedSelect(coordinator),
             HaloActionSelect(coordinator, LIGHT_SELECT_DESCRIPTION),
-            HaloActionSelect(coordinator, BLADE_SELECT_DESCRIPTION),
-            HaloActionSelect(coordinator, JETS_SELECT_DESCRIPTION),
             HaloActionSelect(coordinator, HEATER_SELECT_DESCRIPTION),
             HaloActionSelect(coordinator, POOL_SPA_SELECT_DESCRIPTION),
             HaloActionSelect(coordinator, TIMER_SEASON_SELECT_DESCRIPTION),
@@ -201,6 +184,27 @@ async def async_setup_entry(
             ),
         ]
     )
+
+    # "Other" equipment (GPO outlets, valves, relays): add a select for each
+    # slot once 0x00C9 reports it connected, as the vendor app does.
+    added: set[str] = set()
+
+    @callback
+    def _async_add_equipment_selects() -> None:
+        data = coordinator.data
+        if data is None:
+            return
+        new = [
+            HaloEquipmentSelect(coordinator, slot.key)
+            for slot in EQUIPMENT_SLOTS
+            if slot.key not in added and data.equipment_modes.get(slot.key) is not None
+        ]
+        if new:
+            added.update(entity.slot_key for entity in new)
+            async_add_entities(new)
+
+    _async_add_equipment_selects()
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_equipment_selects))
 
 
 class HaloModeSelect(HaloCloudEntity, SelectEntity):
@@ -336,11 +340,6 @@ class HaloActionSelect(HaloCloudEntity, SelectEntity):
         if data is None or self.entity_description.value_fn is None:
             return None
         value = self.entity_description.value_fn(data)
-        if value is None and self.entity_description.key in {
-            "blade_mode_select",
-            "jets_mode_select",
-        }:
-            return "Off"
         if value in self._attr_options:
             return value
         return None
@@ -354,6 +353,78 @@ class HaloActionSelect(HaloCloudEntity, SelectEntity):
         if self.entity_description.command_fn is None:
             raise HomeAssistantError("This control is not configured")
         await self.entity_description.command_fn(client, option)
+
+
+class HaloEquipmentSelect(HaloCloudEntity, SelectEntity):
+    """Off/Auto/On control for a GPO outlet, valve or relay.
+
+    Mirrors a row of the vendor app's "Other" page. Named from the
+    controller (custom name when set), and offers Auto only when the
+    controller allows Auto for that slot.
+    """
+
+    _attr_icon = "mdi:toggle-switch-variant"
+
+    def __init__(self, coordinator: HaloCloudCoordinator, slot_key: str) -> None:
+        self.slot_key = slot_key
+        super().__init__(
+            coordinator,
+            HaloSelectEntityDescription(
+                key=f"{slot_key}_mode_select",
+                name=coordinator.client.get_equipment_slot_name(slot_key),
+            ),
+        )
+
+    @property
+    def name(self) -> str:
+        """Follow the controller's name, which may arrive after setup."""
+        return self.coordinator.client.get_equipment_slot_name(self.slot_key)
+
+    @property
+    def available(self) -> bool:
+        data = self.coordinator.data
+        return (
+            super().available
+            and self.coordinator.client.data.connected
+            and data is not None
+            and data.equipment_modes.get(self.slot_key) is not None
+        )
+
+    @property
+    def options(self) -> list[str]:
+        data = self.coordinator.data
+        if data is not None and (
+            data.equipment_auto_enabled.get(self.slot_key)
+            or data.equipment_modes.get(self.slot_key) == "Auto"
+        ):
+            return ["Off", "Auto", "On"]
+        return ["Off", "On"]
+
+    @property
+    def current_option(self) -> str | None:
+        data = self.coordinator.data
+        if data is None:
+            return None
+        return data.equipment_modes.get(self.slot_key)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        if data is None:
+            return {}
+        return {
+            "running": data.equipment_running.get(self.slot_key),
+            "auto_allowed": data.equipment_auto_enabled.get(self.slot_key),
+            "slot": self.slot_key,
+        }
+
+    async def async_select_option(self, option: str) -> None:
+        client = self.coordinator.client
+        if not client.data.connected:
+            raise HomeAssistantError("Chlorinator cloud is not connected")
+        if option not in self.options:
+            raise ValueError(f"Invalid option: {option}")
+        await client.set_equipment_mode(self.slot_key, option)
 
 
 class HaloAcidDosingSelect(HaloCloudEntity, SelectEntity):
