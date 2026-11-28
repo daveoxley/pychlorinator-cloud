@@ -70,7 +70,7 @@ POOL_SPA_SELECT_DESCRIPTION = HaloSelectEntityDescription(
     is_supported_fn=lambda data: data.spa_enabled is not False,
 )
 
-TIMER_SEASON_SELECT_DESCRIPTION =HaloSelectEntityDescription(
+TIMER_SEASON_SELECT_DESCRIPTION = HaloSelectEntityDescription(
     key="timer_season",
     name="Timer Season",
     options=["Winter", "Summer"],

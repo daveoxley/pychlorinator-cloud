@@ -63,9 +63,8 @@ FLAG_LIGHT_OUTPUT_ON = 0x10
 FLAG_DOSING_PUMP_ON = 0x20
 FLAG_CELL_IS_REVERSING = 0x40
 FLAG_AI_MODE_ACTIVE = 0x80
-
-# StateCharacteristic2-only flags. v3 has no bit for these, so they are not
-# derivable from 0x0068 and the parser no longer reports them from flags.
+# v2-only flags (pH measurement valid, first pH result received, pump on,
+# sanitising until first timer tomorrow) have no v3 bit and are not reported.
 
 CONTROL_TYPES = {
     0: "None",

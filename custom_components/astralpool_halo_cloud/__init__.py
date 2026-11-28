@@ -360,6 +360,9 @@ OBSOLETE_ENTITY_KEY_SUFFIXES: tuple[str, ...] = (
     "_unknown_counter_a",  # 0x0259 correction (removed)
     "_blade_mode_select",  # replaced by per-slot equipment selects (wrong readback)
     "_jets_mode_select",  # replaced by per-slot equipment selects (wrong readback)
+    "_chemistry_values_current",  # v2 state flag; no bit in the v3 0x0068 frame
+    "_chemistry_values_valid",  # v2 state flag; no bit in the v3 0x0068 frame
+    "_sanitising_until_next_timer_tomorrow",  # v2 state flag; no v3 bit
 )
 
 

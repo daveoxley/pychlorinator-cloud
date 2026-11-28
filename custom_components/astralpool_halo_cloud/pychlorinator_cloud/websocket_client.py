@@ -114,9 +114,6 @@ class ChlorinatorLiveData:
     cell_is_operating: bool = False
     cell_is_reversed: bool = False
     cell_is_reversing: bool = False
-    chemistry_values_current: Optional[bool] = None
-    chemistry_values_valid: Optional[bool] = None
-    sanitising_until_next_timer_tomorrow: Optional[bool] = None
     cooling_fan_on: bool = False
     dosing_pump_on: bool = False
     ai_mode_active: bool = False
@@ -429,7 +426,6 @@ VENDOR_LIGHT_ACTIONS = {
     "On": 4,
 }
 ACTION_MODES = {1: "Off", 2: "Auto", 3: "On"}
-
 
 
 @dataclass(frozen=True)
@@ -2610,13 +2606,6 @@ class HaloWebSocketClient:
                     parsed.get("error_info"),
                 )
             self.data.info_message = parsed.get("info_message")
-            # chemistry_values_current / chemistry_values_valid /
-            # sanitising_until_next_timer_tomorrow were StateCharacteristic2
-            # flags; the v3 0x0068 frame has no bits for them, so they stay
-            # unknown rather than echoing unrelated v3 bits.
-            self.data.chemistry_values_current = None
-            self.data.chemistry_values_valid = None
-            self.data.sanitising_until_next_timer_tomorrow = None
             self.data.cell_is_operating = parsed.get("cell_is_operating", False)
             self.data.cell_is_reversed = parsed.get("cell_is_reversed", False)
             self.data.cell_is_reversing = parsed.get("cell_is_reversing", False)
@@ -2662,19 +2651,18 @@ class HaloWebSocketClient:
             # Fallback only: until 0x00C9 reports the filter pump mode, infer
             # it from the info message. This is ambiguous (an Auto timer run
             # also reports plain Sanitising), so 0x00C9 wins once seen.
-            if self.data.filter_pump_mode is not None:
-                pass
-            elif info_code == 0:
-                self.data.mode = "Off"
-            elif info_code == 5:
-                # Standby — system is in Auto but idle between timer runs
-                self.data.mode = "Auto"
-            elif info_code in (1, 15):
-                # Plain Sanitising and LowSpeedNoChlorinating are the closest
-                # observable manual-running states we currently have.
-                self.data.mode = "On"
-            elif info_code in (2, 3, 4, 8, 9, 10, 16, 17, 18, 19):
-                self.data.mode = "Auto"
+            if self.data.filter_pump_mode is None:
+                if info_code == 0:
+                    self.data.mode = "Off"
+                elif info_code == 5:
+                    # Standby — system is in Auto but idle between timer runs
+                    self.data.mode = "Auto"
+                elif info_code in (1, 15):
+                    # Plain Sanitising and LowSpeedNoChlorinating are the
+                    # closest observable manual-running states.
+                    self.data.mode = "On"
+                elif info_code in (2, 3, 4, 8, 9, 10, 16, 17, 18, 19):
+                    self.data.mode = "Auto"
             self.data.pump_is_operating = info_code not in (0, 5, None)
 
             # When the controller explicitly reports LowSpeedNoChlorinating,

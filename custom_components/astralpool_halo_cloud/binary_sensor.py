@@ -176,24 +176,6 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[HaloBinarySensorEntityDescription, ...] = (
         value_fn=lambda data: data.cell_is_reversing,
     ),
     HaloBinarySensorEntityDescription(
-        key="chemistry_values_current",
-        name="Chemistry Values Current",
-        icon="mdi:test-tube",
-        value_fn=lambda data: data.chemistry_values_current,
-    ),
-    HaloBinarySensorEntityDescription(
-        key="chemistry_values_valid",
-        name="Chemistry Values Valid",
-        icon="mdi:test-tube-check",
-        value_fn=lambda data: data.chemistry_values_valid,
-    ),
-    HaloBinarySensorEntityDescription(
-        key="sanitising_until_next_timer_tomorrow",
-        name="Sanitising Until Next Timer Tomorrow",
-        icon="mdi:timer-check-outline",
-        value_fn=lambda data: data.sanitising_until_next_timer_tomorrow,
-    ),
-    HaloBinarySensorEntityDescription(
         key="cooling_fan_on",
         name="Cooling Fan",
         icon="mdi:fan",
