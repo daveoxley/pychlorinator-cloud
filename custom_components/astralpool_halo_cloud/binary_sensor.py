@@ -206,6 +206,15 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[HaloBinarySensorEntityDescription, ...] = (
         value_fn=lambda data: data.spa_selection,
     ),
     HaloBinarySensorEntityDescription(
+        key="pool_selected",
+        name="Pool Selected",
+        icon="mdi:pool",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: (
+            None if data.spa_selection is None else not data.spa_selection
+        ),
+    ),
+    HaloBinarySensorEntityDescription(
         key="heater_on",
         name="Heater On",
         icon="mdi:fire",

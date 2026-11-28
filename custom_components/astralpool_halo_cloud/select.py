@@ -61,7 +61,10 @@ POOL_SPA_SELECT_DESCRIPTION = HaloSelectEntityDescription(
     name="Pool/Spa",
     icon="mdi:hot-tub",
     options=["Pool", "Spa"],
-    value_fn=lambda data: "Spa" if data.spa_selection else "Pool",
+    value_fn=lambda data: (
+        None if data.spa_selection is None
+        else "Spa" if data.spa_selection else "Pool"
+    ),
     command_fn=lambda client, option: (
         client.select_spa() if option == "Spa" else client.select_pool()
     ),

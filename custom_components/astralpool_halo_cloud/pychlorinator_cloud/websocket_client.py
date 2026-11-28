@@ -127,7 +127,8 @@ class ChlorinatorLiveData:
     error_reason: Optional[str] = None
     error_action: Optional[str] = None
     timer_info: Optional[str] = None  # SubText3
-    spa_selection: bool = False
+    # None until the first 0x0068 state frame reports the spa flag.
+    spa_selection: Optional[bool] = None
     spa_enabled: Optional[bool] = None
     orp_mv: Optional[int] = None  # ORP in millivolts
     water_temperature_c: Optional[float] = None  # precise from 0x0009

@@ -7,7 +7,7 @@ a normal user's device page.
 
 **Current status: ALL ENABLED for the testing phase** (2026-07-06). To restore
 the long-term defaults, re-add `entity_registry_enabled_default=False` to the
-entity descriptions for the keys below (69 entities).
+entity descriptions for the keys below (70 entities).
 
 | Platform | Category | Key | Name |
 |---|---|---|---|
@@ -24,6 +24,7 @@ entity descriptions for the keys below (69 entities).
 | binary_sensor | Diagnostic | `heater_service_required` | Heater Service Required |
 | binary_sensor | Diagnostic | `low_speed_no_chlorinating` | Low Speed No Chlorinating |
 | binary_sensor | Diagnostic | `manual_acid_dose_active` | Manual Acid Dose Active |
+| binary_sensor | Diagnostic | `pool_selected` | Pool Selected |
 | binary_sensor | Diagnostic | `reduced_output_low_temperature` | Reduced Output Low Temperature |
 | binary_sensor | Diagnostic | `sampling_active` | Sampling Active |
 | binary_sensor | Diagnostic | `solar_flush_active` | Solar Flush Active |

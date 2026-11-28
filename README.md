@@ -29,7 +29,7 @@
 
 AstralPool Halo Cloud is an unofficial Home Assistant custom integration for AstralPool Halo chlorinators. It is cloud-first: BLE is used only during onboarding to retrieve the device-generated cloud credentials, then normal operation uses the vendor cloud WebSocket at `iot.connectmypool.com.au`.
 
-The integration exposes around 165 Home Assistant entities (88 sensors, 46 binary sensors, 10 fixed selects plus one per connected outlet/valve/relay, 6 numbers, 9 buttons), five `astralpool_halo_cloud.*` service calls, and bundled Lovelace cards for timer/schedule editing.
+The integration exposes around 165 Home Assistant entities (88 sensors, 47 binary sensors, 10 fixed selects plus one per connected outlet/valve/relay, 6 numbers, 9 buttons), five `astralpool_halo_cloud.*` service calls, and bundled Lovelace cards for timer/schedule editing.
 
 > [!NOTE]
 > In this pre-release build **all entities are enabled by default** to make the full surface easy to review while testing. A curated long-term default-disabled set (mostly per-flag diagnostics and raw read-backs) is documented in `docs/DEFAULT_DISABLED_ENTITIES.md` and will be restored before a stable release. Disable any you do not want from the device page in the meantime.
@@ -122,7 +122,7 @@ These are the entities users actively interact with. All cloud-backed writes req
 | Cell and chemistry validity | `cell_operating`, `cell_disabled`, `cell_reversed`, `cell_reversing` |
 | Heater | `heater_on`, `heater_cooldown_active` |
 | Flow and salt | `no_flow`, `low_salt`, `high_salt` |
-| Operating states | `sanitising_active`, `filtering_only`, `sampling_active`, `sampling_only`, `standby`, `backwashing`, `spa_selection` |
+| Operating states | `sanitising_active`, `filtering_only`, `sampling_active`, `sampling_only`, `standby`, `backwashing`, `spa_selection`, `pool_selected` |
 | Dosing | `manual_acid_dose_active`, `dosing_pump_on`, `dosing_disabled`, `daily_acid_dose_limit_reached` |
 | Limits and warnings | `low_speed_no_chlorinating`, `reduced_output_low_temperature`, `cooling_fan_on`, `ai_mode_active` |
 
