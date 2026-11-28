@@ -1900,10 +1900,17 @@ class HaloWebSocketClient:
         self.data.pump_speed = "High"
 
     async def select_pool(self) -> None:
+        """Switch the controller to Pool (app action 7)."""
         await self.send_action(7, b"")
+        # Optimistic value first, so the 0x0068 re-read below has the last word.
+        self.data.spa_selection = False
+        await self._refresh_after_action(STATE_CMD_ID)
 
     async def select_spa(self) -> None:
+        """Switch the controller to Spa (app action 8)."""
         await self.send_action(8, b"")
+        self.data.spa_selection = True
+        await self._refresh_after_action(STATE_CMD_ID)
 
     async def dismiss_info_message(self, message_code: int = 0) -> None:
         data = struct.pack("<H", message_code) if message_code else b""

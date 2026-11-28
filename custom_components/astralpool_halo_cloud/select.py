@@ -71,7 +71,21 @@ HEATER_SELECT_DESCRIPTION = HaloSelectEntityDescription(
     is_supported_fn=lambda data: data.heater_mode is not None,
 )
 
-TIMER_SEASON_SELECT_DESCRIPTION = HaloSelectEntityDescription(
+POOL_SPA_SELECT_DESCRIPTION = HaloSelectEntityDescription(
+    key="pool_spa_select",
+    name="Pool/Spa",
+    icon="mdi:hot-tub",
+    options=["Pool", "Spa"],
+    value_fn=lambda data: "Spa" if data.spa_selection else "Pool",
+    command_fn=lambda client, option: (
+        client.select_spa() if option == "Spa" else client.select_pool()
+    ),
+    # spa_enabled comes from 0x0065, which is not always received; only hide
+    # the control when the controller has positively reported no spa.
+    is_supported_fn=lambda data: data.spa_enabled is not False,
+)
+
+TIMER_SEASON_SELECT_DESCRIPTION =HaloSelectEntityDescription(
     key="timer_season",
     name="Timer Season",
     options=["Winter", "Summer"],
@@ -169,6 +183,7 @@ async def async_setup_entry(
             HaloActionSelect(coordinator, BLADE_SELECT_DESCRIPTION),
             HaloActionSelect(coordinator, JETS_SELECT_DESCRIPTION),
             HaloActionSelect(coordinator, HEATER_SELECT_DESCRIPTION),
+            HaloActionSelect(coordinator, POOL_SPA_SELECT_DESCRIPTION),
             HaloActionSelect(coordinator, TIMER_SEASON_SELECT_DESCRIPTION),
             HaloAcidDosingSelect(coordinator),
             HaloConnectionPauseSelect(coordinator),

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `select.*_pool_spa_select` (**Pool/Spa**) switches the controller between Pool and Spa using the vendor app actions (7 = Pool, 8 = Spa). The current option is read from the live state spa flag, and the state is re-read after each write. Experimental: this control was withdrawn in 0.2.3 before it had been validated on hardware.
+
 ### Fixed
 
 - **State flags (`0x0068` byte 0) were decoded with the wrong bit table.** The frame uses the v3 `StateCharacteristic3` layout, but the flag bits came from the older 16-bit `StateCharacteristic2` table, so every flag-derived value was shifted. Most visibly, `binary_sensor.*_spa_selection` (and the new Pool/Spa select) showed Spa whenever the cell was in reverse polarity. Flags now use the v3 bits (Spa `0x01`, Cell On `0x02`, Cell Reversed `0x04`, Cooling Fan `0x08`, Light Output `0x10`, Dosing Pump `0x20`, Cell Reversing `0x40`, AI Mode `0x80`), matching pychlorinator. Affected entities: Spa Selected, Cell Operating, Cell Reversed, Cell Reversing (previously always off), Cooling Fan On, Dosing Pump On, AI Mode Active.
