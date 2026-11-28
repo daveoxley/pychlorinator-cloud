@@ -10,6 +10,15 @@ from .const import CONF_DEVICE_NAME, CONF_SERIAL_NUMBER, DOMAIN, default_device_
 from .coordinator import HaloCloudCoordinator
 
 
+def _platform_domain(cls: type) -> str | None:
+    """Return the entity platform domain (e.g. "select") for an entity class."""
+    for base in cls.__mro__:
+        module = base.__module__
+        if module.startswith("homeassistant.components."):
+            return module.split(".")[2]
+    return None
+
+
 class HaloCloudEntity(CoordinatorEntity[HaloCloudCoordinator]):
     """Base entity for Halo Cloud entities."""
 
@@ -36,8 +45,14 @@ class HaloCloudEntity(CoordinatorEntity[HaloCloudCoordinator]):
             model="Halo Chlorinator",
         )
         self._attr_name = description.name
-        self._attr_object_id = f"{device_slug}_{description.key}"
         self._attr_unique_id = f"{serial_number}_{description.key}"
+        # Suggest a stable entity ID (e.g. select.halo_pool_gpo1_mode_select).
+        # HA uses a pre-set entity_id as-is for new registry entries, instead
+        # of building one from the area, device and current entity name (which
+        # for late-named entities is a placeholder). Entities that are already
+        # registered keep their registry entity ID.
+        if (domain := _platform_domain(type(self))) is not None:
+            self.entity_id = f"{domain}.{device_slug}_{description.key}"
 
     @property
     def device_info(self) -> DeviceInfo:
